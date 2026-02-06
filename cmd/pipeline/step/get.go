@@ -52,18 +52,23 @@ func getValidArgs(cmd *cobra.Command, args []string, toComplete string) ([]strin
 		return []string{}, cobra.ShellCompDirectiveNoFileComp
 	}
 
-	stepIDs, err := GetPipelineStepIDs(cmd.Context(), cmd, getOptions.PipelineID.Value)
+	completions, err := GetPipelineStepCompletions(cmd.Context(), cmd, getOptions.PipelineID.Value)
 	if err != nil {
 		cobra.CompErrorln(err.Error())
 		return []string{}, cobra.ShellCompDirectiveError
 	}
-	return common.FilterValidArgs(stepIDs, args, toComplete), cobra.ShellCompDirectiveNoFileComp
+	return common.FilterValidArgs(completions, args, toComplete), cobra.ShellCompDirectiveNoFileComp
 }
 
 func getProcess(cmd *cobra.Command, args []string) error {
 	log := logger.Must(logger.FromContext(cmd.Context())).Child(cmd.Parent().Name(), "get")
 
-	profile, err := profile.GetProfileFromCommand(cmd.Context(), cmd)
+	stepUUID, err := resolveStepUUID(cmd, getOptions.PipelineID.Value, args[0])
+	if err != nil {
+		return err
+	}
+
+	prof, err := profile.GetProfileFromCommand(cmd.Context(), cmd)
 	if err != nil {
 		return err
 	}
@@ -71,10 +76,10 @@ func getProcess(cmd *cobra.Command, args []string) error {
 	log.Infof("Displaying pipeline step %s", args[0])
 	var step Step
 
-	err = profile.Get(
+	err = prof.Get(
 		log.ToContext(cmd.Context()),
 		cmd,
-		fmt.Sprintf("pipelines/%s/steps/%s", getOptions.PipelineID.Value, args[0]),
+		fmt.Sprintf("pipelines/%s/steps/%s", getOptions.PipelineID.Value, stepUUID),
 		&step,
 	)
 	if err != nil {
@@ -84,5 +89,5 @@ func getProcess(cmd *cobra.Command, args []string) error {
 	step.ShowLogsCommand = getOptions.ShowLogsCommand
 	log.Debugf("Updated step %s with BuildNumber %d and ShowLogsCommand=%v", step.ID.String(), step.BuildNumber, step.ShowLogsCommand)
 
-	return profile.Print(cmd.Context(), cmd, step)
+	return prof.Print(cmd.Context(), cmd, step)
 }

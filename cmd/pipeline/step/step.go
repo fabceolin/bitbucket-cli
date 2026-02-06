@@ -186,3 +186,28 @@ func GetPipelineStepIDs(context context.Context, cmd *cobra.Command, PipelineID 
 		return step.ID.String()
 	}), nil
 }
+
+// GetPipelineStepCompletions gets UUIDs and names of steps for shell completion
+func GetPipelineStepCompletions(context context.Context, cmd *cobra.Command, PipelineID string) (completions []string, err error) {
+	log := logger.Must(logger.FromContext(context)).Child("pipeline", "getcompletions")
+
+	steps, err := profile.GetAll[Step](context, cmd, fmt.Sprintf("pipelines/%s/steps", PipelineID))
+	if err != nil {
+		log.Errorf("Failed to get pipeline steps", err)
+		return []string{}, err
+	}
+
+	seen := make(map[string]bool)
+	for _, step := range steps {
+		id := step.ID.String()
+		if !seen[id] {
+			completions = append(completions, id)
+			seen[id] = true
+		}
+		if step.Name != "" && !seen[step.Name] {
+			completions = append(completions, step.Name)
+			seen[step.Name] = true
+		}
+	}
+	return completions, nil
+}
