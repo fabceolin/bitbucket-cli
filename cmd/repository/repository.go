@@ -338,7 +338,6 @@ func (repository *Repository) Validate() error {
 //
 // Implements json.Marshaler
 func (repository Repository) MarshalJSON() (data []byte, err error) {
-	type surrogate Repository
 	var owner *user.User
 	var wspace *workspace.Workspace
 	var proj *project.Project
@@ -365,22 +364,63 @@ func (repository Repository) MarshalJSON() (data []byte, err error) {
 		updatedOn = repository.UpdatedOn.Format("2006-01-02T15:04:05.999999999-07:00")
 	}
 
+	// Detect if this is a full repository (has fork_policy set) vs a reference
+	isFullRepo := repository.ForkPolicy != "" || repository.HasIssues || repository.HasWiki || repository.IsPrivate || repository.Size > 0
+
+	// Use pointer types for fields that should be omitted in reference repositories
+	var slug *string
+	if repository.Slug != "" && repository.Slug != repository.Name {
+		slug = &repository.Slug
+	}
+	var forkPolicy *string
+	var hasIssues, hasWiki, isPrivate *bool
+	var size *int64
+	if isFullRepo {
+		forkPolicy = &repository.ForkPolicy
+		hasIssues = &repository.HasIssues
+		hasWiki = &repository.HasWiki
+		isPrivate = &repository.IsPrivate
+		size = &repository.Size
+	}
+
 	data, err = json.Marshal(struct {
-		Type string `json:"type"`
-		surrogate
+		Type       string               `json:"type"`
+		ID         common.UUID          `json:"uuid,omitempty"`
+		Name       string               `json:"name,omitempty"`
+		FullName   string               `json:"full_name,omitempty"`
+		Slug       *string              `json:"slug,omitempty"`
 		Owner      *user.User           `json:"owner,omitempty"`
 		Workspace  *workspace.Workspace `json:"workspace,omitempty"`
 		Project    *project.Project     `json:"project,omitempty"`
+		HasIssues  *bool                `json:"has_issues,omitempty"`
+		HasWiki    *bool                `json:"has_wiki,omitempty"`
+		IsPrivate  *bool                `json:"is_private,omitempty"`
+		ForkPolicy *string              `json:"fork_policy,omitempty"`
+		Size       *int64               `json:"size,omitempty"`
+		Language   string               `json:"language,omitempty"`
 		MainBranch *branch              `json:"mainbranch,omitempty"`
+		Parent     *Repository          `json:"parent,omitempty"`
+		Links      common.Links         `json:"links,omitempty"`
 		CreatedOn  string               `json:"created_on,omitempty"`
 		UpdatedOn  string               `json:"updated_on,omitempty"`
 	}{
 		Type:       repository.GetType(),
-		surrogate:  surrogate(repository),
+		ID:         repository.ID,
+		Name:       repository.Name,
+		FullName:   repository.FullName,
+		Slug:       slug,
 		Owner:      owner,
 		Workspace:  wspace,
 		Project:    proj,
+		HasIssues:  hasIssues,
+		HasWiki:    hasWiki,
+		IsPrivate:  isPrivate,
+		ForkPolicy: forkPolicy,
+		Size:       size,
+		Language:   repository.Language,
 		MainBranch: br,
+		Parent:     repository.Parent,
+		Links:      repository.Links,
 		CreatedOn:  createdOn,
 		UpdatedOn:  updatedOn,
 	})
